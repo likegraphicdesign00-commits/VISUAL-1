@@ -1,0 +1,35 @@
+name: Build DJVisualPack macOS (Intel)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-13
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile Metal Shader
+        run: |
+          mkdir -p DJVisualPack.app/Contents/MacOS DJVisualPack.app/Contents/Resources
+          xcrun -sdk macosx metal -c Resources/Shaders.metal -o default.air
+          xcrun -sdk macosx metallib default.air -o DJVisualPack.app/Contents/Resources/default.metallib
+
+      - name: Compile Swift Binary (x86_64)
+        run: |
+          swiftc -O -target x86_64-apple-macosx13.0 \
+            Sources/*.swift \
+            -framework SwiftUI -framework AppKit -framework Metal -framework AVFoundation -framework Vision \
+            -o DJVisualPack.app/Contents/MacOS/DJVisualPack
+
+      - name: Package ZIP
+        run: zip -r DJVisualPack_Intel.zip DJVisualPack.app
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DJVisualPack_Intel
+          path: DJVisualPack_Intel.zip
