@@ -12,7 +12,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Compile Metal Shader
+      - name: Create App Bundle & Compile Metal Shader
         run: |
           mkdir -p DJVisualPack.app/Contents/MacOS DJVisualPack.app/Contents/Resources
           xcrun -sdk macosx metal -c Resources/Shaders.metal -o default.air
@@ -24,9 +24,39 @@ jobs:
             Sources/*.swift \
             -framework SwiftUI -framework AppKit -framework Metal -framework AVFoundation -framework Vision \
             -o DJVisualPack.app/Contents/MacOS/DJVisualPack
+          chmod +x DJVisualPack.app/Contents/MacOS/DJVisualPack
 
-      - name: Package ZIP
-        run: zip -r DJVisualPack_Intel.zip DJVisualPack.app
+      - name: Create Info.plist
+        run: |
+          cat << 'EOF' > DJVisualPack.app/Contents/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>DJVisualPack</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.jremix.DJVisualPack</string>
+              <key>CFBundleName</key>
+              <string>DJVisualPack</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>CFBundleShortVersionString</key>
+              <string>1.0</string>
+              <key>CFBundleVersion</key>
+              <string>1</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>13.0</string>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Ad-hoc Sign & Package ZIP
+        run: |
+          codesign --force --deep --sign - DJVisualPack.app
+          zip -r DJVisualPack_Intel.zip DJVisualPack.app
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
