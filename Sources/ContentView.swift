@@ -28,7 +28,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 16) {
             HStack(spacing: 16) {
-                // Drop Zone de Foto
+                // Drop Zone de Foto (clic o arrastrar)
                 ZStack {
                     RoundedRectangle(cornerRadius: 12)
                         .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6]))
@@ -44,14 +44,18 @@ struct ContentView: View {
                                 .font(.system(size: 32))
                             Text("Arrastra la foto del DJ")
                                 .font(.headline)
-                            Text("PNG/JPG (recorte automático)")
+                            Text("o haz clic para elegir (PNG/JPG)")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
                     }
                 }
                 .frame(width: 240, height: 180)
-                .onDrop(of: [.image], isTargeted: nil) { providers in
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    selectImageWithPanel()
+                }
+                .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
                     loadDroppedImage(providers: providers)
                 }
 
@@ -143,15 +147,45 @@ struct ContentView: View {
         }
     }
 
+    private func selectImageWithPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url, let img = NSImage(contentsOf: url) {
+            self.djImage = removeBackgroundIfPossible(from: img) ?? img
+        }
+    }
+
     private func loadDroppedImage(providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first else { return false }
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-            guard let data = data, let img = NSImage(data: data) else { return }
-            DispatchQueue.main.async {
-                self.djImage = removeBackgroundIfPossible(from: img) ?? img
+
+        // 1) Caso Finder (entrega URL de archivo)
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                if let data = item as? Data,
+                   let url = URL(dataRepresentation: data, relativeTo: nil),
+                   let img = NSImage(contentsOf: url) {
+                    DispatchQueue.main.async {
+                        self.djImage = removeBackgroundIfPossible(from: img) ?? img
+                    }
+                }
             }
+            return true
         }
-        return true
+
+        // 2) Caso imagen directa (navegador / otra app)
+        if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                if let data = data, let img = NSImage(data: data) {
+                    DispatchQueue.main.async {
+                        self.djImage = removeBackgroundIfPossible(from: img) ?? img
+                    }
+                }
+            }
+            return true
+        }
+
+        return false
     }
 
     private func removeBackgroundIfPossible(from image: NSImage) -> NSImage? {
@@ -160,7 +194,6 @@ struct ContentView: View {
         request.qualityLevel = .accurate
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try? handler.perform([request])
-        // Retorna la imagen original si no se aplica máscara o la procesada con CoreImage
         return image
     }
 
